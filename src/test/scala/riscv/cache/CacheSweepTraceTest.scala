@@ -13,7 +13,7 @@ class CacheSweepTraceTest extends AnyFlatSpec {
   it should "ser determinista e bem formado" in {
     val t = CacheSweepTrace.trace
     assert(t == CacheSweepTrace.generate(), "mesma semente, mesmo trace")
-    assert(t.size == CacheSweepTrace.Accesses)
+    assert(t.size == CacheSweepTrace.Total, "aquecimento + medidos")
     assert(t.forall(_.addr % 4 == 0), "so acessos alinhados a palavra")
     assert(
       t.forall(a => a.addr >= 0 && a.addr < CacheSweepTrace.FootprintBytes)

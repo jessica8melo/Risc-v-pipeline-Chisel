@@ -21,10 +21,35 @@ case class TraceAccess(addr: Long, write: Boolean, value: BigInt)
   *   - 60% das rajadas na regiao quente (`HotBytes`)
   *   - 25% na regiao morna (`WarmBytes`)
   *   - 15% no footprint inteiro (`FootprintBytes`)
+  *
+  * O trace tem duas partes: `Warmup` acessos de AQUECIMENTO e `Accesses`
+  * acessos MEDIDOS, da mesma sequencia (a medida continua o aquecimento). O
+  * aquecimento carrega a cache e depois os contadores sao zerados
+  * (`perfClear`), de modo que a taxa de acerto nao e dominada pelas faltas
+  * compulsorias (primeiro acesso a cada linha), que num trace curto fixam um
+  * teto independente da cache: com 1.500 acessos e 456 linhas distintas de 16
+  * B, nem uma cache infinita passaria de 69,6%.
+  *
+  * Perfil (variavel de ambiente `SWEEP_PROFILE`):
+  *   - `ci` (padrao): 1.500 acessos medidos, sem aquecimento. Rapido; valida
+  *     que o hardware coincide com o modelo de referencia.
+  *   - `tese`: 5.000 de aquecimento e 10.000 medidos. E o que alimenta os
+  *     resultados da monografia (`target/cache-sweep-tese.csv`); leva alguns
+  *     minutos por configuracao. Uso: `SWEEP_PROFILE=tese sbt "testOnly
+  *     riscv.cache.CacheGeometryTest"`.
   */
 object CacheSweepTrace {
   val Seed = 42
-  val Accesses = 1500
+  val Profile: String = sys.env.getOrElse("SWEEP_PROFILE", "ci")
+  private val sizes: (Int, Int) = Profile match {
+    case "ci"   => (0, 1500)
+    case "tese" => (5000, 10000)
+    case other  =>
+      sys.error(s"SWEEP_PROFILE desconhecido: '$other' (use 'ci' ou 'tese')")
+  }
+  val Warmup: Int = sizes._1 // acessos de aquecimento (nao medidos)
+  val Accesses: Int = sizes._2 // acessos medidos
+  val Total: Int = Warmup + Accesses
   val HotBytes: Int = 4 * 1024
   val WarmBytes: Int = 12 * 1024
   val FootprintBytes: Int = 24 * 1024 // 1,5x a maior capacidade da varredura
@@ -40,7 +65,7 @@ object CacheSweepTrace {
     val rng = new scala.util.Random(Seed)
     val footprintWords = FootprintBytes / 4
     val out = mutable.ArrayBuffer[TraceAccess]()
-    while (out.size < Accesses) {
+    while (out.size < Total) {
       val pick = rng.nextInt(100)
       val regionBytes =
         if (pick < 60) HotBytes
@@ -49,7 +74,7 @@ object CacheSweepTrace {
       val baseWord = rng.nextInt(regionBytes / 4)
       val burst = 1 + rng.nextInt(4)
       var k = 0
-      while (k < burst && out.size < Accesses) {
+      while (k < burst && out.size < Total) {
         val write = rng.nextInt(4) == 0
         val value =
           if (write) BigInt(rng.nextInt()) & BigInt(0xffffffffL)

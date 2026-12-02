@@ -13,6 +13,7 @@ class CacheUnderTest(cfg: CacheConfig, depthWords: Int) extends Module {
     val perf = Output(new CachePerf)
     val flushDirty = Input(Bool())
     val flushDone = Output(Bool())
+    val perfClear = Input(Bool()) // zera os contadores (fim do aquecimento)
   })
   val cache = Module(new Cache(isInstructionCache = false, cfg = cfg))
   val mem = Module(new CacheMainMemory(depthWords, cfg = cfg))
@@ -24,7 +25,7 @@ class CacheUnderTest(cfg: CacheConfig, depthWords: Int) extends Module {
   mem.io.iMem.writeLine := VecInit(Seq.fill(cfg.wordsPerLine)(0.U(32.W)))
   cache.io.flushDirty := io.flushDirty
   cache.io.invalidateAll := false.B
-  cache.io.perfClear := false.B
+  cache.io.perfClear := io.perfClear
   io.flushDone := cache.io.flushDone
   io.perf := cache.io.perf
 }
@@ -76,6 +77,13 @@ class RefCache(cfg: CacheConfig) {
   }
 
   def dirtyLines: Int = lines.map(_.count(_.exists(_.dirty))).sum
+
+  /** Zera so os contadores (como o perfClear da cache): o conteudo fica. */
+  def clearCounters(): Unit = {
+    hits = 0
+    misses = 0
+    writeBacks = 0
+  }
 }
 
 /** Varredura de geometria e de politica de substituicao, um eixo por vez com os
@@ -159,23 +167,37 @@ class CacheGeometryTest extends AnyFlatSpec with ChiselScalatestTester {
     dut.io.cpu.writeData.poke(0.U)
     dut.io.cpu.memSize.poke(2.U) // palavra
     dut.io.cpu.unsignedLoad.poke(false.B)
+    dut.io.perfClear.poke(false.B)
   }
 
   for ((axis, cfg) <- CacheSweep.uniqueRuns) {
     it should s"funcionar com $axis: ${cfg.label}" in {
       test(new CacheUnderTest(cfg, depthWords)) { dut =>
+        // O flush final espera `conjuntos + 2 x linhas sujas` ciclos sem nenhum
+        // poke: com o trace longo isso passa dos 1.000 ciclos ociosos do padrao
+        // do chiseltest (ex.: 16 KiB, 1 via, linha de 8 B). Sem limite de tempo.
+        dut.clock.setTimeout(0)
         initCpu(dut)
         dut.io.flushDirty.poke(false.B)
         // O MESMO trace para toda configuracao (ver CacheSweepTrace).
         val trace = CacheSweepTrace.trace
-        val accesses = trace.size
+        val warmup = CacheSweepTrace.Warmup
+        val accesses = CacheSweepTrace.Accesses // so os acessos medidos
         val memory = mutable.Map[Long, BigInt]() // endereco -> valor
         val written = mutable.Set[Long]()
         val ref =
           if (cfg.policy == ReplacementPolicy.Random) None
           else Some(new RefCache(cfg))
 
-        for (a <- trace) {
+        for ((a, index) <- trace.zipWithIndex) {
+          if (warmup > 0 && index == warmup) {
+            // Fim do aquecimento: zera os contadores; a cache e a memoria ficam
+            // como estao, e a medida continua a mesma sequencia.
+            dut.io.perfClear.poke(true.B)
+            dut.clock.step(1)
+            dut.io.perfClear.poke(false.B)
+            ref.foreach(_.clearCounters())
+          }
           if (a.write) {
             access(dut, a.addr, write = true, a.value)
             memory(a.addr) = a.value
@@ -241,13 +263,17 @@ class CacheGeometryTest extends AnyFlatSpec with ChiselScalatestTester {
   }
 
   it should "gravar a varredura em target/cache-sweep.csv" in {
-    val accesses = CacheSweepTrace.trace.size
-    val file = new File("target/cache-sweep.csv")
+    val accesses = CacheSweepTrace.Accesses
+    // O perfil de CI grava cache-sweep.csv; os demais, cache-sweep-<perfil>.csv.
+    val file = new File(
+      if (CacheSweepTrace.Profile == "ci") "target/cache-sweep.csv"
+      else s"target/cache-sweep-${CacheSweepTrace.Profile}.csv"
+    )
     file.getParentFile.mkdirs()
     val out = new PrintWriter(file)
     try {
       out.println(
-        "eixo,config,capacidade_bytes,vias,linha_bytes,politica,acessos,hits,misses,write_backs,taxa_acerto"
+        "eixo,config,capacidade_bytes,vias,linha_bytes,politica,acessos,hits,misses,write_backs,taxa_acerto,aquecimento"
       )
       // Todo ponto de todo eixo, inclusive a linha de base em cada um deles.
       for ((axis, cfg) <- CacheSweep.axes) {
@@ -257,7 +283,7 @@ class CacheGeometryTest extends AnyFlatSpec with ChiselScalatestTester {
         )
         val rate = s.hits.toDouble / accesses
         out.println(
-          f"$axis,${cfg.label},${cfg.capacityBytes},${cfg.ways},${cfg.lineBytes},${cfg.policy},$accesses,${s.hits},${s.misses},${s.writeBacks},$rate%.4f"
+          f"$axis,${cfg.label},${cfg.capacityBytes},${cfg.ways},${cfg.lineBytes},${cfg.policy},$accesses,${s.hits},${s.misses},${s.writeBacks},$rate%.4f,${CacheSweepTrace.Warmup}"
         )
       }
     } finally out.close()
