@@ -84,7 +84,7 @@ O mecanismo de consistência recebe tratamento próprio porque é o único ponto
 \endlastfoot
 Integração, código automodificável & sub-rotina reescrita por armazenamento após a primeira chamada, seguida da instrução de sincronização e de nova chamada & a segunda chamada devolve o valor novo, com latência zero e com latência quatro \\
 Latência de memória e tráfego aleatório & armazenamentos com alocação ou sequência aleatória de leituras e escritas, seguidos de sincronização e de busca pela cache de instruções & tudo o que foi escrito está na memória e é visível à cache de instruções; a palavra não escrita permanece zero \\
-Contadores, máquina de estados e varredura & linha suja entre linhas limpas; drenagem após o trace nas treze configurações & a drenagem grava exatamente as linhas sujas, sem perder dado, e seus despejos são contados à parte dos despejos por falta \\
+Contadores, máquina de estados e varredura & linha suja entre linhas limpas; drenagem ao final de cada configuração da varredura & a drenagem grava exatamente as linhas sujas, sem perder dado, e seus despejos são contados à parte dos despejos por falta \\
 Canal de erro & memória recusa o despejo da drenagem & a operação aborta sem travar e assinala a falha; nova drenagem sem erro conclui e limpa o sinal \\
 \end{longtable}
 }
@@ -151,92 +151,190 @@ Nesse sentido, os ciclos até o acerto são contados pelo próprio teste, que av
 
 Os contadores são verificados em três níveis: na cache isolada, nas saídas do coordenador e nos registradores de controle e status lidos pelo pipeline. Cabe notar que apenas três desses contadores são lidos pela via dos registradores no teste de integração, enquanto os demais são verificados na porta da cache ou nas saídas do coordenador.
 
-Cada configuração da varredura de geometria, que produz os números da seção~\ref{sec:4.5}, é uma cache de dados isolada, sobre uma memória de trinta e dois kibibytes com latência zero, variando um eixo por vez a partir da configuração de base. O trace é único e fixo: semente quarenta e dois, área de endereçamento de vinte e quatro kibibytes, rajadas de uma a quatro palavras, vinte e cinco por cento de escritas, com sessenta por cento das rajadas concentradas em uma região quente de quatro kibibytes, vinte e cinco por cento em uma região morna de doze kibibytes e quinze por cento distribuídos pela área total. Ele tem quinze mil acessos, divididos em duas fases: cinco mil de aquecimento, que carregam a cache e cujos resultados são descartados, e dez mil medidos, dos quais saem todos os números do capítulo. Ao fim do aquecimento, a entrada de limpeza zera os contadores sem alterar o conteúdo da cache nem o da memória, de modo que a medida continua exatamente a mesma sequência de endereços.
+As medições deste capítulo são feitas executando programas reais no pipeline completo, e não reproduzindo uma sequência sintética de endereços. Foram escritos cinco programas em C, compilados para RV32IM com o GCC em nível de otimização O2 e sem biblioteca-padrão, cada um com um padrão de acesso distinto, descritos na \refTab{tab:4.5}. O pipeline não implementa a divisão, o resto nem as variantes de parte alta da multiplicação, e o roteiro de compilação rejeita qualquer programa que as contenha. Cada programa expõe uma função que devolve um \textit{checksum}, e o mesmo código C é executado no computador hospedeiro para produzir o valor esperado.
 
-O aquecimento existe porque o primeiro acesso a cada linha é sempre uma falta, qualquer que seja a cache, as chamadas faltas compulsórias. Em um trace curto elas dominam o resultado e impõem à taxa de acerto um teto que não depende da cache: se um trace de $N$ acessos toca $D$ linhas distintas, nenhuma cache, mesmo infinita, supera $1 - D/N$. Os primeiros mil e quinhentos acessos deste trace, por exemplo, tocam 456 linhas distintas de dezesseis bytes, o que limitaria a taxa de acerto a 69,6\% em qualquer capacidade e faria capacidades diferentes parecerem equivalentes. Medida depois do aquecimento, a janela de dez mil acessos contém 382 faltas compulsórias, e o teto sobe para 96,2\%. Esse teto depende do tamanho de linha, pois linhas maiores tocam menos linhas distintas, e é de 92,7\%, 96,2\%, 98,2\% e 99,3\% para linhas de oito, dezesseis, trinta e dois e sessenta e quatro bytes.
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1300}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.4400}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1000}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1000}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2000}}@{}}
+\caption[Programas de medição, conjunto de dados e tamanho do código]{Programas de medição, conjunto de dados e tamanho do código (Fonte: autoria própria, a partir da execução de 4 de dezembro de 2026)}\label{tab:4.5}\\
+\hline
+\textbf{Programa} & \textbf{O que faz} & \textbf{Dados} & \textbf{Código} & \textbf{Instruções por execução} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Programa} & \textbf{O que faz} & \textbf{Dados} & \textbf{Código} & \textbf{Instruções por execução} \\
+\hline
+\endhead
+\hline
+\endlastfoot
+\texttt{listwalk} & percurso de lista encadeada de 256 nós de 16 bytes, em ordem pseudoaleatória, oito vezes & 4 KiB & 208 B & 16.689 \\
+\texttt{matmul} & multiplicação de duas matrizes de 16 por 16 inteiros & 3 KiB & 324 B & 35.068 \\
+\texttt{crc32} & CRC-32 por tabela sobre um buffer de 4 KiB, com tabela de 1 KiB & 5 KiB & 256 B & 81.435 \\
+\texttt{fir} & filtro de oito coeficientes sobre 512 amostras & 4,1 KiB & 344 B & 39.522 \\
+\texttt{quicksort} & ordenação recursiva de 384 inteiros & 1,5 KiB & 580 B & 47.082 \\
+\end{longtable}
+}
 
-O teste impõe duas condições que dão credibilidade aos números. A primeira é que a soma de acertos e faltas seja igual ao número de acessos medidos, o que detecta qualquer erro de contagem. A segunda é que acertos, faltas e despejos coincidam com o modelo de referência para as políticas LRU e FIFO, nas treze configurações. O perfil completo, com aquecimento, leva cerca de treze minutos e por isso é selecionado por uma variável de ambiente; a suíte regular usa um perfil curto, de mil e quinhentos acessos sem aquecimento, que verifica as mesmas condições de coincidência com o modelo.
+Cada programa é executado duas vezes seguidas, e o código de inicialização emite, entre as duas execuções e ao final, um marcador que o teste reconhece na saída do pipeline, acompanhado do contador de instruções aposentadas e do \textit{checksum}. Em cada marcador, o teste lê os contadores das duas caches. A primeira execução, que parte de caches vazias, é a execução fria, e a segunda, que parte de caches já carregadas pela primeira, é a execução quente, cujos contadores são a diferença entre os do fim e os do meio. A leitura não altera as caches nem usa a entrada de limpeza, e vale para a cache de instruções e para a de dados ao mesmo tempo, sobre uma memória principal de trinta e dois kibibytes e latência zero.
+
+A separação existe porque o primeiro acesso a cada linha é sempre uma falta, qualquer que seja a cache, as chamadas faltas compulsórias. Na execução fria elas se somam às faltas de capacidade e de conflito e fazem a capacidade parecer irrelevante, ao passo que na quente, com a cache já carregada, restam apenas as faltas que a geometria causa. A execução quente é, portanto, a que mede o efeito da capacidade, e a fria, que parte de caches vazias e é a medida de desempenho de uma execução isolada, é a que mede o tamanho de linha, único parâmetro que altera quantas faltas compulsórias existem. Com 8 KiB, nenhum programa despeja uma linha na execução fria, de modo que todas as suas faltas são compulsórias: somados os cinco programas, são 1.140 faltas de dados, correspondentes a 17,8 KiB de linhas distintas, e 106 de instruções.
+
+O teste impõe duas condições que dão credibilidade aos números. A primeira é que o \textit{checksum} das duas execuções coincida com o calculado no hospedeiro, o que garante que o programa executou corretamente através das duas caches e que a medida corresponde à carga declarada. A segunda é que a execução quente registre acessos à cache de dados. A coincidência dos contadores com o modelo de referência é verificada pela suíte de geometria da seção~\ref{sec:4.2}, e não por esta varredura.
+
+A varredura parte da configuração de base, com 8 KiB, quatro vias, linha de dezesseis bytes e LRU, e varia um eixo por vez: a capacidade, de 256 B a 16 KiB; a associatividade, de uma a oito vias; e o tamanho de linha, de oito a sessenta e quatro bytes. A configuração vale para as duas caches simultaneamente. São treze configurações por programa e sessenta e cinco execuções ao todo. Com 8 KiB nenhuma linha é despejada, e por isso a associatividade e a política de reposição não são exercidas nessa varredura. Elas foram medidas em uma segunda, com 2 KiB, capacidade abaixo do conjunto de dados de quatro dos cinco programas, em que há conflito e substituição: com a base de 2 KiB, quatro vias e LRU, variaram-se a associatividade, de uma a oito vias, e a política, entre FIFO e aleatória, o que dá cinco configurações adicionais por programa. Cada programa é uma suíte, e o sbt as executa em paralelo; os perfis completos são selecionados por uma variável de ambiente e levam algumas horas, enquanto a suíte regular executa dois programas na configuração de base.
 
 \section{Taxa de acerto e de falta por configuração}\label{sec:4.5}
 
-Os resultados da varredura se distribuem em quatro eixos. As Tabelas~\ref{tab:4.8} e~\ref{tab:4.9} apresentam os eixos de capacidade e de tamanho de linha, nos quais a análise de tráfego da seção~\ref{sec:4.6} se apoia, enquanto os outros dois são comentados em seguida.
+Os resultados começam pela configuração adotada, em uma execução de cada programa a partir de caches vazias (\refTab{tab:4.6}), e seguem em três eixos. O de capacidade é apresentado na execução quente, nas Tabelas~\ref{tab:4.8} e~\ref{tab:4.9}, porque é nela que a geometria, e não a carga inicial, determina as faltas. O de tamanho de linha é apresentado na execução fria, na \refTab{tab:4.11}, a única em que há faltas a distinguir. O de associatividade é comentado em seguida.
 
 {\small
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1786}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1419}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1319}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1319}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1319}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1419}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1419}}@{}}
-\caption[Taxa de acerto e de falta no eixo de capacidade, com quatro vias, linha de dezesseis bytes e LRU]{Taxa de acerto e de falta no eixo de capacidade, com quatro vias, linha de dezesseis bytes e LRU (Fonte: autoria própria, a partir da execução de 2 de dezembro de 2026)}\label{tab:4.8}\\
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1400}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1500}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1400}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1400}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1700}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1400}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1400}}@{}}
+\caption[Taxa de acerto na execução fria da configuração adotada, por programa]{Taxa de acerto na execução fria da configuração adotada, com 8 KiB, quatro vias, linha de dezesseis bytes e LRU, a partir de caches vazias (Fonte: autoria própria, a partir da execução de 4 de dezembro de 2026)}\label{tab:4.6}\\
 \hline
-\textbf{Capacidade} & \textbf{Conjuntos} & \textbf{Acertos} & \textbf{Faltas} & \textbf{Despejos} & \textbf{Taxa de acerto} & \textbf{Taxa de falta} \\
+\textbf{Programa} & \textbf{Acessos de dados} & \textbf{Faltas de dados} & \textbf{Acerto de dados} & \textbf{Acessos de instr.} & \textbf{Faltas de instr.} & \textbf{Acerto de instr.} \\
 \hline
 \endfirsthead
 \hline
-\textbf{Capacidade} & \textbf{Conjuntos} & \textbf{Acertos} & \textbf{Faltas} & \textbf{Despejos} & \textbf{Taxa de acerto} & \textbf{Taxa de falta} \\
+\textbf{Programa} & \textbf{Acessos de dados} & \textbf{Faltas de dados} & \textbf{Acerto de dados} & \textbf{Acessos de instr.} & \textbf{Faltas de instr.} & \textbf{Acerto de instr.} \\
 \hline
 \endhead
 \hline
 \endlastfoot
-1 KiB & 16 & 5.178 & 4.822 & 2.043 & 51,8\% & 48,2\% \\
-2 KiB & 32 & 5.822 & 4.178 & 1.898 & 58,2\% & 41,8\% \\
-4 KiB & 64 & 7.045 & 2.955 & 1.522 & 70,5\% & 29,5\% \\
-8 KiB & 128 & 8.611 & 1.389 & 778 & 86,1\% & 13,9\% \\
-16 KiB & 256 & 9.510 & 490 & 131 & 95,1\% & 4,9\% \\
+\texttt{listwalk} & 4.608 & 256 & 94,4\% & 21.299 & 13 & 99,94\% \\
+\texttt{matmul} & 9.216 & 193 & 97,9\% & 44.284 & 20 & 99,95\% \\
+\texttt{crc32} & 12.544 & 320 & 97,4\% & 101.915 & 16 & 99,98\% \\
+\texttt{fir} & 9.744 & 261 & 97,3\% & 49.778 & 21 & 99,96\% \\
+\texttt{quicksort} & 9.304 & 110 & 98,8\% & 59.546 & 36 & 99,94\% \\
+\textbf{Conjunto} & 45.416 & 1.140 & 97,5\% & 276.822 & 106 & 99,96\% \\
 \end{longtable}
 }
 
-A \refFig{fig:4.2} representa esses mesmos dados em forma de curva, e evidencia que a taxa de acerto ainda cresce entre 8 KiB e 16 KiB, sem sinal de saturação dentro da faixa avaliada.
-
-\figuraFonte[!ht]{figura_4_2}{Taxa de acerto em função da capacidade da cache, com quatro vias, linha de dezesseis bytes e LRU}{autoria própria, a partir da execução de 2 de dezembro de 2026}{fig:4.2}{width=0.85\textwidth}
 
 {\small
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1786}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1419}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1319}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1319}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1319}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1419}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1419}}@{}}
-\caption[Taxa de acerto e de falta no eixo de tamanho de linha, com oito kibibytes, quatro vias e LRU]{Taxa de acerto e de falta no eixo de tamanho de linha, com oito kibibytes, quatro vias e LRU (Fonte: autoria própria, a partir da execução de 2 de dezembro de 2026)}\label{tab:4.9}\\
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1500}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}@{}}
+\caption[Taxa de acerto da cache de dados na execução quente, por capacidade, com quatro vias, linha de dezesseis bytes e LRU]{Taxa de acerto da cache de dados na execução quente, por capacidade, com quatro vias, linha de dezesseis bytes e LRU (Fonte: autoria própria, a partir da execução de 4 de dezembro de 2026)}\label{tab:4.8}\\
 \hline
-\textbf{Linha} & \textbf{Conjuntos} & \textbf{Acertos} & \textbf{Faltas} & \textbf{Despejos} & \textbf{Taxa de acerto} & \textbf{Taxa de falta} \\
+\textbf{Capacidade} & \textbf{listwalk} & \textbf{matmul} & \textbf{crc32} & \textbf{fir} & \textbf{quicksort} & \textbf{Conjunto} \\
 \hline
 \endfirsthead
 \hline
-\textbf{Linha} & \textbf{Conjuntos} & \textbf{Acertos} & \textbf{Faltas} & \textbf{Despejos} & \textbf{Taxa de acerto} & \textbf{Taxa de falta} \\
+\textbf{Capacidade} & \textbf{listwalk} & \textbf{matmul} & \textbf{crc32} & \textbf{fir} & \textbf{quicksort} & \textbf{Conjunto} \\
 \hline
 \endhead
 \hline
 \endlastfoot
-8 B & 256 & 8.253 & 1.747 & 819 & 82,5\% & 17,5\% \\
-16 B & 128 & 8.611 & 1.389 & 778 & 86,1\% & 13,9\% \\
-32 B & 64 & 8.822 & 1.178 & 682 & 88,2\% & 11,8\% \\
-64 B & 32 & 8.943 & 1.057 & 650 & 89,4\% & 10,6\% \\
+256 B & 50,0\% & 46,7\% & 69,7\% & 94,7\% & 91,6\% & 72,9\% \\
+512 B & 50,1\% & 46,8\% & 77,4\% & 94,7\% & 93,6\% & 75,4\% \\
+1 KiB & 50,4\% & 75,6\% & 90,8\% & 94,7\% & 96,5\% & 85,6\% \\
+2 KiB & 52,0\% & 96,8\% & 95,4\% & 95,2\% & 100,0\% & 92,2\% \\
+4 KiB & 100,0\% & 100,0\% & 95,4\% & 99,7\% & 100,0\% & 98,7\% \\
+8 KiB & 100,0\% & 100,0\% & 100,0\% & 100,0\% & 100,0\% & 100,0\% \\
+16 KiB & 100,0\% & 100,0\% & 100,0\% & 100,0\% & 100,0\% & 100,0\% \\
 \end{longtable}
 }
 
-No eixo de associatividade, mantidos oito kibibytes, linha de dezesseis bytes e LRU, a taxa de acerto é de 82,6\% com uma via, 86,2\% com duas, 86,1\% com quatro e 86,5\% com oito. No eixo de política, mantidos oito kibibytes, quatro vias e linha de dezesseis bytes, a taxa é de 86,1\% com LRU, 83,3\% com escolha aleatória e 82,8\% com FIFO.
+A \refFig{fig:4.2} representa os mesmos dados em forma de curva, e evidencia que cada programa tem um joelho em uma capacidade própria e que as curvas se encontram em 100\% a partir de 8 KiB.
+
+\figuraFonte[!ht]{figura_4_2}{Taxa de acerto da cache de dados na execução quente em função da capacidade, para os cinco programas e para o conjunto, com quatro vias, linha de dezesseis bytes e LRU}{autoria própria, a partir da execução de 4 de dezembro de 2026}{fig:4.2}{width=0.85\textwidth}
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1500}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1416}}@{}}
+\caption[Acréscimo de ciclos da execução quente em relação a 16 KiB, por capacidade]{Acréscimo de ciclos da execução quente em relação a 16 KiB, por capacidade, com memória de latência zero (Fonte: autoria própria, a partir da execução de 4 de dezembro de 2026)}\label{tab:4.9}\\
+\hline
+\textbf{Capacidade} & \textbf{listwalk} & \textbf{matmul} & \textbf{crc32} & \textbf{fir} & \textbf{quicksort} & \textbf{Conjunto} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Capacidade} & \textbf{listwalk} & \textbf{matmul} & \textbf{crc32} & \textbf{fir} & \textbf{quicksort} & \textbf{Conjunto} \\
+\hline
+\endhead
+\hline
+\endlastfoot
+256 B & +11,4\% & +11,6\% & +3,8\% & +1,3\% & +7,4\% & +6,0\% \\
+512 B & +11,4\% & +11,5\% & +2,9\% & +1,3\% & +1,4\% & +4,3\% \\
+1 KiB & +11,3\% & +5,5\% & +1,3\% & +1,3\% & +0,7\% & +2,6\% \\
+2 KiB & +11,0\% & +0,9\% & +0,7\% & +1,2\% & 0,0\% & +1,5\% \\
+4 KiB & 0,0\% & 0,0\% & +0,7\% & +0,1\% & 0,0\% & +0,3\% \\
+8 KiB & 0,0\% & 0,0\% & 0,0\% & 0,0\% & 0,0\% & 0,0\% \\
+\end{longtable}
+}
+
+A cache de instruções é pouco sensível nesta varredura. A taxa de acerto é de 99,97\% ou mais a partir de 512 B em todos os programas, e só abaixo disso o código deixa de caber: o caso mais claro é o do \texttt{quicksort}, cujo código tem 580 bytes e que, com 256 B, cai a 94,3\% de acerto, com 3.378 faltas de instrução por execução.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.0900}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1200}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1400}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1500}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1600}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1700}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1600}}@{}}
+\caption[Faltas e tráfego de preenchimento na execução fria, por tamanho de linha, somados os cinco programas, com oito kibibytes, quatro vias e LRU]{Faltas e tráfego de preenchimento na execução fria, por tamanho de linha, somados os cinco programas, com oito kibibytes, quatro vias e LRU (Fonte: autoria própria, a partir da execução de 4 de dezembro de 2026)}\label{tab:4.11}\\
+\hline
+\textbf{Linha} & \textbf{Conjuntos} & \textbf{Faltas de dados} & \textbf{Faltas de instr.} & \textbf{Taxa de acerto de dados} & \textbf{Bytes trazidos} & \textbf{Ciclos} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Linha} & \textbf{Conjuntos} & \textbf{Faltas de dados} & \textbf{Faltas de instr.} & \textbf{Taxa de acerto de dados} & \textbf{Bytes trazidos} & \textbf{Ciclos} \\
+\hline
+\endhead
+\hline
+\endlastfoot
+8 B & 256 & 2.020 & 208 & 95,6\% & 17.824 & 562.196 \\
+16 B & 128 & 1.140 & 106 & 97,5\% & 19.936 & 560.241 \\
+32 B & 64 & 573 & 57 & 98,7\% & 20.160 & 559.009 \\
+64 B & 32 & 289 & 31 & 99,4\% & 20.480 & 558.389 \\
+\end{longtable}
+}
+
+Na execução quente, nenhum dos quatro tamanhos de linha tem falta de dados, e as faltas de instrução se resumem a uma ou duas por programa, de fronteira entre as duas execuções. Toda a diferença está, portanto, na execução fria: as faltas de dados caem de 2.020 com oito bytes para 289 com sessenta e quatro, e as de instruções, de 208 para 31.
+
+Nos oito kibibytes, mantidos linha de dezesseis bytes e LRU, os contadores de cada programa são idênticos com uma, duas, quatro e oito vias, nas duas execuções. Com 2 KiB, a \refTab{tab:4.14} mostra que a associatividade e a política passam a fazer diferença.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1900}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1350}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1350}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1350}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1350}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1350}}>{\raggedright\arraybackslash}p{(\textwidth - 12\tabcolsep) * \real{0.1350}}@{}}
+\caption[Taxa de acerto da cache de dados na execução quente com 2 KiB, por associatividade e política de reposição]{Taxa de acerto da cache de dados na execução quente com 2 KiB e linha de dezesseis bytes, por associatividade e política de reposição (Fonte: autoria própria, a partir da execução de 4 de dezembro de 2026)}\label{tab:4.14}\\
+\hline
+\textbf{Configuração} & \textbf{listwalk} & \textbf{matmul} & \textbf{crc32} & \textbf{fir} & \textbf{quicksort} & \textbf{Conjunto} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Configuração} & \textbf{listwalk} & \textbf{matmul} & \textbf{crc32} & \textbf{fir} & \textbf{quicksort} & \textbf{Conjunto} \\
+\hline
+\endhead
+\hline
+\endlastfoot
+1 via, LRU & 52,9\% & 93,1\% & 93,8\% & 88,4\% & 99,1\% & 89,4\% \\
+2 vias, LRU & 52,2\% & 90,5\% & 95,4\% & 95,4\% & 99,5\% & 90,9\% \\
+4 vias, LRU & 52,0\% & 96,8\% & 95,4\% & 95,2\% & 100,0\% & 92,2\% \\
+8 vias, LRU & 51,8\% & 96,7\% & 95,4\% & 94,9\% & 100,0\% & 92,1\% \\
+4 vias, FIFO & 52,0\% & 96,1\% & 94,4\% & 94,9\% & 100,0\% & 91,7\% \\
+4 vias, aleatória & 60,0\% & 94,6\% & 94,2\% & 95,2\% & 100,0\% & 92,2\% \\
+\end{longtable}
+}
+
+As diferenças em ciclos entre essas configurações são pequenas, de no máximo 1,7\% por programa, no \texttt{fir} com mapeamento direto, e de menos de 0,6\% no conjunto, porque a memória tem latência zero.
 
 \section{Análise dos resultados}\label{sec:4.6}
 
-O primeiro resultado a destacar é que o eixo de capacidade não satura na configuração adotada. Os incrementos sucessivos da taxa de acerto são de 6,4, 12,2, 15,7 e 9,0 pontos percentuais, de modo que dobrar de oito para dezesseis kibibytes ainda rende 9,0 pontos, ou 899 acertos a mais em dez mil acessos. A taxa de 86,1\% da configuração de base corresponde a 89,5\% do que uma cache infinita alcançaria na mesma janela, que é de 9.618 acertos, ao passo que 16 KiB alcança 98,9\%. O joelho da curva está, portanto, em 16 KiB, e não em 8 KiB. Esse resultado tem uma explicação na construção do trace, e vale explicitá-la: a região morna, que contém a quente, tem doze kibibytes e concentra oitenta e cinco por cento das rajadas, de modo que, com 8 KiB, ela não cabe e a cache despeja e relê linhas que o programa reutiliza, ao passo que com 16 KiB ela cabe inteira e sobra espaço para parte da área restante.
+Na configuração adotada, uma execução de cada programa a partir de caches vazias acerta 97,5\% dos acessos de dados e 99,96\% dos de instruções, somados os cinco programas (\refTab{tab:4.6}). Por programa, a taxa de dados vai de 94,4\% no \texttt{listwalk}, que percorre os nós em ordem pseudoaleatória, a 98,8\% no \texttt{quicksort}. Como com 8 KiB não há nenhum despejo, todas as 1.140 faltas de dados e as 106 de instruções são compulsórias, isto é, o primeiro acesso a cada linha, e é isso que a taxa mede: o custo de trazer o conjunto de trabalho uma vez, e não conflito nem falta de capacidade. É, portanto, a taxa de programas cujos dados cabem na cache, e programas de conjunto de trabalho maior teriam taxa menor.
 
-O eixo de associatividade tem outro formato. Passar de uma para duas vias eleva a taxa em 3,5 pontos, ao reduzir as faltas por conflito, mas as passagens seguintes rendem pouco: de duas para quatro vias há uma queda de 0,1 ponto, isto é, seis acertos a menos em dez mil acessos, e de quatro para oito vias um ganho de 0,4 ponto, ou trinta e cinco acertos. Sob este trace, portanto, duas vias já eliminam praticamente todo o conflito, e a quarta via não se justifica por acerto. A escolha de quatro vias, fixada na seção~\ref{sec:3.2} pela referência do CVA6 e pela curva de custo do BRISC-V, permanece sustentada por essas fontes, e não pela varredura, que também não a contraria.
+O segundo resultado a destacar é que a capacidade segue o conjunto de dados de cada programa. Cada curva da \refFig{fig:4.2} tem um joelho na menor capacidade que comporta os dados do programa: o \texttt{quicksort}, de 1,5 KiB de dados, chega a 100\% de acerto com 2 KiB; o \texttt{matmul}, de 3 KiB, a 96,8\% com 2 KiB e a 100\% com 4 KiB; o \texttt{listwalk}, de 4 KiB, a 100\% com 4 KiB; o \texttt{fir}, de 4,1 KiB, a 99,7\% com 4 KiB e a 100\% com 8 KiB; e o \texttt{crc32}, de 5 KiB, a 95,4\% com 4 KiB e a 100\% com 8 KiB. O \texttt{listwalk} tem a curva mais abrupta: fica em torno de 50\% de 256 B a 2 KiB e salta a 100\% com 4 KiB. É o comportamento esperado de um percurso cíclico sobre um conjunto maior que a cache sob LRU, em que cada nó é despejado antes de ser revisitado e o que acerta é apenas o segundo acesso à mesma linha, daí a taxa próxima de 50\%.
 
-Esses resultados têm uma consequência para o \refCap{3_Implementacao}. A justificativa da geometria na seção~\ref{sec:3.2} se apoiava em dados de síntese de terceiros, que indicavam o custo em área de cada parâmetro, mas não no comportamento do subsistema sob carga. A varredura fornece o complemento que faltava, e o que ela mostra é que 8 KiB é uma escolha de compromisso, e não um ótimo: sob este trace, a configuração de base deixa 9,0 pontos de acerto na capacidade seguinte. O custo desse ganho não foi medido neste trabalho. Os dados do BRISC-V indicam que a lógica e a frequência pouco variam de 1 a 16 KiB, mas essa constância não foi verificada para este projeto, em que os bits de validade e de sujeira e o estado da política de reposição são registradores e crescem com o número de conjuntos, conforme as seções~\ref{sec:3.3} e~\ref{sec:4.8}. Há ainda o custo na sincronização: dobrar a capacidade dobra o número de conjuntos e, pela expressão verificada na seção~\ref{sec:4.3.1}, eleva de 132 para 260 ciclos o custo mínimo da instrução no arranjo medido naquela seção.
+Disso decorre que 8 KiB é a menor capacidade, em potência de dois, em que nenhum programa tem falta de dados na execução quente. Com 4 KiB, o \texttt{crc32} ainda está em 95,4\%, o \texttt{fir} em 99,7\% e o conjunto em 98,7\%, e com 16 KiB os contadores são idênticos aos de 8 KiB em todos os programas e em todas as fases. A medição sustenta, portanto, a escolha de 8 KiB feita na seção~\ref{sec:3.2} para esta classe de programas, mas o motivo é o tamanho dos programas, e não a forma da curva: um programa com conjunto de trabalho de 16 KiB teria o seu joelho em 16 KiB, e a seção~\ref{sec:4.7} retoma esse alcance.
 
-Há um segundo efeito, mais informativo que a taxa de acerto. O número de despejos cai de 2.043 para 778 entre 1 e 8 KiB, e para 131 em 16 KiB. Na configuração de base, 56\% das faltas despejam uma linha suja, contra 27\% em 16 KiB. Traduzido em tráfego, o total entre preenchimentos e despejos vai de 34.672 bytes em 8 KiB para 9.936 em 16 KiB, isto é, cai 3,5 vezes. O tráfego de despejo é justamente o que a política de escrita de volta torna caro, conforme a seção~\ref{sec:2.5.3}, e é ele que a cache de base ainda produz em quantidade apreciável sob esta carga.
+O efeito em ciclos é menor que o efeito em acertos, porque a memória de latência zero faz cada falta de dados custar entre 2,1 e 2,7 ciclos de tratamento. Ainda assim, reduzir a capacidade de 8 KiB para 256 B acrescenta 6,0\% de ciclos ao conjunto dos cinco programas, e 11,6\% ao \texttt{matmul} e 11,4\% ao \texttt{listwalk}, os dois mais sensíveis, ao passo que a partir de 4 KiB o acréscimo é de no máximo 0,3\% no conjunto. Esses valores são um piso: com memória mais lenta, o custo de cada falta cresce, e os mesmos números de faltas resultam em acréscimos maiores.
 
-O eixo de tamanho de linha mantém a estrutura de compromisso. A taxa de acerto cresce de 82,5\% com oito bytes para 89,4\% com sessenta e quatro bytes, e a linha de sessenta e quatro supera a de dezesseis em 3,3 pontos percentuais, com 332 faltas a menos, das quais 308 são compulsórias (74 contra 382), de modo que a linha maior ganha quase só por trazer vizinhos de primeiros acessos. Lido apenas pela taxa de acerto, esse resultado condenaria a escolha da seção~\ref{sec:3.2}. Lido em bytes transferidos, inverte. O tráfego total, soma do que entra por preenchimento e do que sai por despejo, é de 20.528 bytes com linha de oito, 34.672 com dezesseis, 59.520 com trinta e dois e 109.248 com sessenta e quatro. A linha de sessenta e quatro bytes move 3,2 vezes mais bytes que a de dezesseis para evitar 332 faltas.
+Os eixos de associatividade e de política só são exercidos abaixo do conjunto de trabalho. Com 8 KiB, os cinco programas têm os mesmos contadores com uma, duas, quatro e oito vias, o que mostra que não há faltas de conflito nem com mapeamento direto, e não há nenhum despejo, de modo que a política nunca atua. Com 2 KiB, a \refTab{tab:4.14} mostra que a taxa de acerto do conjunto vai de 89,4\% com uma via a 90,9\% com duas e a 92,2\% com quatro, e não muda com oito vias, que dão 92,1\%. O ganho de duas para quatro vias vem quase todo do \texttt{matmul}, de 90,5\% para 96,8\%, e o do mapeamento direto para duas vias, do \texttt{fir}, de 88,4\% para 95,4\%, ao passo que \texttt{listwalk}, \texttt{crc32} e \texttt{quicksort} quase não reagem e o \texttt{matmul} piora de 93,1\% para 90,5\% entre uma e duas vias, de modo que a associatividade não é monotônica para um programa isolado. O platô em quatro vias sustenta a escolha da seção~\ref{sec:3.2}, e o \texttt{matmul} é o programa que a justifica, ao se beneficiar da quarta via. Quanto à política, o LRU supera o FIFO em todos os programas em que há diferença, \texttt{matmul}, \texttt{crc32} e \texttt{fir}, e empata nos demais. A política aleatória empata com o LRU no conjunto, 92,2\% nos dois casos, mas por compensação: vence no \texttt{listwalk}, com 60,0\% contra 52,0\%, que é o pior caso do LRU, um percurso cíclico sobre um conjunto maior que a cache, e perde para ele no \texttt{matmul}, com 94,6\% contra 96,8\%, e no \texttt{crc32}, com 94,2\% contra 95,4\%. O LRU é, assim, o melhor ou empata em quatro dos cinco programas, o que sustenta a escolha, e a exceção é o percurso cíclico.
 
-Em número de ocorrências, os despejos caem de 819 para 650 ao longo do eixo; em bytes, crescem de 6.552 para 41.600, ou 6,3 vezes. Comparar ocorrências entre configurações de linha diferente mede a granularidade da transferência, não o custo. Toda a análise de tráfego deste capítulo é feita em bytes por essa razão.
+O eixo de tamanho de linha mostra o efeito esperado sobre as faltas compulsórias. Na execução fria, as faltas de dados caem 3,9 vezes de dezesseis para sessenta e quatro bytes, de 1.140 para 289, e 7,0 vezes a partir de oito bytes, e a taxa de acerto de dados sobe de 95,6\% para 99,4\% ao longo do eixo. O tráfego de preenchimento, porém, quase não muda: de 17.824 bytes com oito bytes de linha a 20.480 com sessenta e quatro, 15\% a mais, e apenas 2,7\% a mais entre dezesseis e sessenta e quatro, porque os programas percorrem dados contíguos e aproveitam quase toda a linha trazida. O ganho em ciclos também é pequeno: a primeira execução leva 560.241 ciclos com linha de dezesseis bytes e 558.389 com sessenta e quatro, 0,3\% a menos, já que o modelo de memória entrega a linha em tempo independente do seu tamanho. Nesta carga, portanto, linhas maiores não são penalizadas, e a taxa de acerto e o tráfego não distinguem a escolha de dezesseis bytes. O que a sustenta é a curva de custo em área e frequência da seção~\ref{sec:3.2}, em que a linha de sessenta e quatro bytes está na parte cara da curva, e não a medição.
 
-Portanto, a leitura conjunta dos eixos sustenta a seguinte conclusão sobre a configuração adotada. Ela não maximiza a taxa de acerto: a linha de sessenta e quatro bytes acerta 3,3 pontos mais, e a capacidade de 16 KiB, 9,0 pontos mais. Quanto à linha, a escolha de dezesseis bytes minimiza o tráfego dentro de uma faixa de acerto aceitável, e essa é uma escolha de projeto coerente com um núcleo cujo objetivo é executar um sistema operacional sobre uma memória simulada de largura de banda fixa. Um sistema em que cada transferência custa o mesmo tempo, qualquer que seja o seu tamanho, favoreceria a linha maior, já um sistema em que a transferência é proporcional ao volume transferido favorece a menor. A seção~\ref{sec:4.7} retoma essa distinção. Quanto à capacidade, a varredura não sustenta a escolha: 16 KiB melhora ao mesmo tempo o acerto e o tráfego, de modo que ficar em 8 KiB depende de um custo em área e em temporização que este trabalho não mediu, e a seção~\ref{sec:4.8} mostra que a margem de temporização da configuração de base já é estreita.
-
-Por fim, o eixo de política confirma a ordenação prevista na seção~\ref{sec:2.5.4}, com a LRU à frente da escolha aleatória, que por sua vez fica à frente da FIFO. A margem agora é perceptível: a LRU supera a FIFO em 3,3 pontos percentuais, ou 327 acertos em dez mil acessos, e a escolha aleatória em 2,8 pontos, enquanto a diferença entre a aleatória e a FIFO é de apenas 0,5 ponto. O que os dados sustentam é que a LRU é a melhor das três, com folga, e que a escolha aleatória, que dispensa o estado de ordenação, fica mais próxima da FIFO que da LRU. Em magnitude, a política tem impacto comparável ao do tamanho de linha entre dezesseis e sessenta e quatro bytes, e muito menor que o da capacidade, que soma 43,3 pontos entre 1 e 16 KiB.
+Por conseguinte, a leitura conjunta dos eixos sustenta o seguinte sobre a configuração adotada. Para os cinco programas medidos, ela acerta 97,5\% dos acessos de dados e 99,96\% dos de instruções em uma execução a partir de caches vazias, sem nenhum despejo, e chega a 100\% na execução seguinte, e 4 KiB já seria quase suficiente, com 98,7\% no conjunto. Com 2 KiB, a medição sustenta também as escolhas de quatro vias, com platô em relação a oito, e de LRU, melhor que o FIFO e empatado com a aleatória no conjunto; só o tamanho de linha de dezesseis bytes não é distinguido por esses programas, e fica apoiado na literatura.
 
 \section{Limitações da avaliação}\label{sec:4.7}
 
 Cinco limitações delimitam o alcance dos números apresentados.
 
-A primeira é a natureza do trace. Ele é sintético e construído para exibir localidade espacial e temporal: sessenta por cento das rajadas em quatro kibibytes, rajadas sequenciais, vinte e cinco por cento de escritas. Os resultados valem para esse padrão, e não para um programa real. Um trace com predomínio de saltos inverteria a conclusão do eixo de linha, porque linhas maiores passariam a trazer dados que nunca seriam usados. Em particular, o joelho da curva de capacidade em 16 KiB é consequência da construção do trace, em que oitenta e cinco por cento das rajadas têm origem em uma região de doze kibibytes: com uma região menor o joelho se deslocaria para capacidades menores, e com uma maior, para capacidades maiores, e como as capacidades da varredura são potências de dois, ele cai em 16 KiB, a primeira que comporta a região. Ele descreve, portanto, o conjunto de trabalho deste trace, e não uma propriedade da cache. Assim, a curva da seção~\ref{sec:4.5} é uma curva de sensibilidade a parâmetros sob uma carga declarada, e não uma previsão de desempenho.
+A primeira é a natureza dos programas. São programas reais, escritos em C e executados no pipeline, mas pequenos: conjuntos de dados de 1,5 a 5 KiB e código de 208 a 580 bytes, contra os de um sistema operacional, para o qual a cache se destina. O resultado mais visível é que o joelho de cada curva coincide com o tamanho dos dados do programa e que 8 KiB basta a todos, o que descreve esses cinco programas, e não uma propriedade da cache; programas de conjunto de trabalho maior deslocariam o joelho para capacidades maiores. Pelo mesmo motivo, com 8 KiB a varredura não discrimina a associatividade nem a política de reposição, porque, com a capacidade acima do conjunto de trabalho e dados contíguos, não há faltas de conflito nem substituição, e a comparação desses dois eixos só vale para os 2 KiB em que foi feita. As curvas da seção~\ref{sec:4.5} são, portanto, curvas de sensibilidade à capacidade sob cargas declaradas, e não uma previsão de desempenho de um sistema completo.
 
-A segunda é o objeto medido. Cada configuração da varredura é uma cache de dados isolada, sobre memória de latência zero. O primeiro nível completo tem duas caches, com arbitragem entre elas, e o custo de falta depende da latência, que aqui é nula. Dessa maneira, os números medem o efeito da geometria sobre a taxa de acerto, e não o custo em ciclos do subsistema em operação em um sistema real.
+A segunda é o modelo de memória. A memória principal tem latência zero, de modo que cada falta de dados custa entre 2,1 e 2,7 ciclos, e os acréscimos de ciclos da \refTab{tab:4.9} são um piso. A taxa de acerto não depende da latência, mas o custo em ciclos sim. Além disso, o modelo entrega a linha inteira em um tempo que não depende do seu tamanho, o que não penaliza as linhas maiores como uma memória de largura de banda limitada penalizaria. Em contrapartida, a configuração varrida vale para as duas caches ao mesmo tempo, sobre o pipeline completo, e não para uma cache isolada.
 
-A terceira é o tamanho da amostra e o protocolo de medida. Dez mil acessos medidos, depois de cinco mil de aquecimento, são suficientes para curvas com diferenças de vários pontos percentuais, como as dos eixos de capacidade, de linha e de política, e menos conclusivos onde a diferença é de poucos acertos, como o trecho de duas a oito vias do eixo de associatividade, com diferenças de seis a trinta e cinco acertos. O aquecimento não elimina todas as faltas compulsórias: a janela ainda contém 382, que a região de quinze por cento distribuída pela área total continua produzindo, e por isso a taxa de 95,1\% em 16 KiB deve ser lida contra o teto de 96,2\%. Os acessos, por virem em rajadas, são correlacionados, e os números vêm de uma única execução do trace, com uma única semente, de modo que não se estimou a variância entre execuções.
+A terceira é o protocolo de medida. As execuções são determinísticas e os programas não dependem de entrada externa, de modo que não há variância entre execuções a estimar, e cada configuração foi medida uma vez. A leitura dos contadores nos marcadores, porém, tem tolerância de poucos ciclos na fronteira entre as duas execuções, e por isso a janela quente registra uma ou duas faltas de instrução em algumas configurações.
 
-A quarta é o escopo das medições. Não há comparação entre execução com e sem cache para um mesmo programa, porque o pipeline não dispõe de configuração de contorno das caches, de modo que este capítulo não reporta ganho de desempenho em ciclos, e sim o custo de cada evento da cache e o efeito da geometria sobre a taxa de acerto. Por sua vez, a síntese lógica foi realizada e é apresentada na seção~\ref{sec:4.8}, mas o projeto não foi executado na placa, de modo que os números de área e de frequência máxima descrevem o que a ferramenta reporta, e não o que se observaria em operação. Registra-se ainda uma diferença de modo entre as duas partes deste capítulo: as medições de ciclo das seção~\ref{sec:4.3.1} usam o arranjo sem blocos de memória dedicados, enquanto a síntese usa o arranjo com eles; a lógica de acerto e de falta é a mesma, mas o custo em ciclos difere, em um ciclo por falta e em dois ciclos por conjunto na drenagem. A quinta é a medição da instrução de sincronização: o custo foi medido, mas sob três restrições que delimitam o alcance dos números da seção~\ref{sec:4.3.1}: a memória do modelo tem latência fixa, sem contenção e sem o comportamento de uma memória dinâmica real, de modo que os valores são em ciclos de relógio e não em tempo; o caso com a cache integralmente suja é um pior caso construído, e não um padrão de uso; e o custo no pipeline foi medido para um programa específico, com variações de alinhamento da instrução seguinte deslocando o termo fixo em poucos ciclos.
+A quarta é o escopo das medições. Não há comparação entre execução com e sem cache para um mesmo programa, porque o pipeline não dispõe de configuração de contorno das caches, de modo que este capítulo não reporta ganho de desempenho em relação a um sistema sem cache, e sim o custo de cada evento da cache e os acréscimos de ciclos entre configurações. Por sua vez, a síntese lógica foi realizada e é apresentada na seção~\ref{sec:4.8}, mas o projeto não foi executado na placa, de modo que os números de área e de frequência máxima descrevem o que a ferramenta reporta, e não o que se observaria em operação. Registra-se ainda uma diferença de modo entre as duas partes deste capítulo: as medições de ciclo das seção~\ref{sec:4.3.1} usam o arranjo sem blocos de memória dedicados, enquanto a síntese usa o arranjo com eles; a lógica de acerto e de falta é a mesma, mas o custo em ciclos difere, em um ciclo por falta e em dois ciclos por conjunto na drenagem. A quinta é a medição da instrução de sincronização: o custo foi medido, mas sob três restrições que delimitam o alcance dos números da seção~\ref{sec:4.3.1}: a memória do modelo tem latência fixa, sem contenção e sem o comportamento de uma memória dinâmica real, de modo que os valores são em ciclos de relógio e não em tempo; o caso com a cache integralmente suja é um pior caso construído, e não um padrão de uso; e o custo no pipeline foi medido para um programa específico, com variações de alinhamento da instrução seguinte deslocando o termo fixo em poucos ciclos.
 
 \section{Síntese em FPGA}\label{sec:4.8}
 
