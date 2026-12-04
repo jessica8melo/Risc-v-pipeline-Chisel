@@ -104,30 +104,9 @@ No entanto, esses números foram obtidos em dispositivo e núcleo específicos, 
 
 \section{Decomposição do endereço, estrutura da linha e arranjo de armazenamento}\label{sec:3.3}
 
-A decomposição do endereço decorre diretamente da geometria apresentada na seção~\ref{sec:3.2}. A tag ocupa os 21 bits mais significativos, o índice ocupa os 7 bits seguintes e o deslocamento ocupa os 4 bits menos significativos, que se subdividem em dois bits para selecionar a palavra dentro da linha e dois para selecionar o byte dentro da palavra.
+A decomposição do endereço, cujos campos e respectivas funções foram definidos na seção~\ref{sec:2.5.2}, decorre diretamente da geometria apresentada na seção~\ref{sec:3.2}. Sob essa ótica, a tag ocupa os 21 bits mais significativos, o índice ocupa os 7 bits seguintes e o deslocamento ocupa os 4 bits menos significativos, que se subdividem em dois bits para selecionar a palavra dentro da linha e dois para selecionar o byte dentro da palavra.
 
-{\small
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 2\tabcolsep) * \real{0.3452}}>{\raggedright\arraybackslash}p{(\textwidth - 2\tabcolsep) * \real{0.6548}}@{}}
-\caption[Decomposição do endereço de 32 bits na configuração padrão]{Decomposição do endereço de 32 bits na configuração padrão (Fonte: autoria própria)}\label{tab:3.4}\\
-\hline
-\textbf{Campo} & \textbf{Função} \\
-\hline
-\endfirsthead
-\hline
-\textbf{Campo} & \textbf{Função} \\
-\hline
-\endhead
-\hline
-\endlastfoot
-tag & identifica o bloco que ocupa a via \\
-index & seleciona o conjunto entre 128 \\
-offset & posição do byte dentro da linha \\
-$\hookrightarrow$ palavra & qual das quatro palavras \\
-$\hookrightarrow$ byte & qual byte ou meia-palavra \\
-\end{longtable}
-}
-
-A \refFig{fig:3.2} representa essa decomposição de forma proporcional, com os três campos dispostos da esquerda para a direita e o deslocamento desdobrado em palavra e byte logo abaixo. A escala adotada deixa visível uma propriedade que a \refTab{tab:3.4} enuncia em números, em que a tag responde por cerca de dois terços da largura do endereço, o que explica por que ela concentra quase toda a sobrecarga que será discutida adiante, nesta mesma seção.
+A \refFig{fig:3.2} representa essa decomposição de forma proporcional, com os três campos dispostos da esquerda para a direita e o deslocamento desdobrado em palavra e byte logo abaixo. A escala adotada deixa visível que a tag responde por cerca de dois terços da largura do endereço (21 dos 32 bits), o que explica por que ela concentra quase toda a sobrecarga que será discutida adiante, nesta mesma seção.
 
 \figuraFonte[!ht]{figura_3_2}{Decomposição do endereço de 32 bits nos campos de tag, índice e deslocamento, com detalhe do deslocamento em palavra e byte}{autoria própria}{fig:3.2}{width=\textwidth}
 
@@ -155,7 +134,7 @@ dado & 128 bits & memória síncrona (SyncReadMem), leitura um ciclo após o ín
 \end{longtable}
 }
 
-A \refFig{fig:3.3} dispõe esses quatro campos na ordem em que ocupam a linha. Os dois bits de controle ficam à esquerda, o bloco de dados à direita, e a leitura do desenho confirma a assimetria registrada na seção~\ref{sec:2.5.2}: validade e sujeira respondem por dois dos 151 bits, enquanto os dados respondem por 128. O desenho está deliberadamente fora de escala, porque em escala os dois bits de controle ocupariam menos de um pixel.
+A \refFig{fig:3.3} dispõe esses quatro campos na ordem em que ocupam a linha. Os dois bits de controle ficam à esquerda, o bloco de dados à direita, e a leitura do desenho evidencia a assimetria entre bits de controle e dados: validade e sujeira respondem por dois dos 151 bits, enquanto os dados respondem por 128. O desenho está deliberadamente fora de escala, porque em escala os dois bits de controle ocupariam menos de um pixel.
 
 \figuraFonte[!ht]{figura_3_3}{Estrutura da linha de cache: bits de validade e sujeira, tag e bloco de dados, com o total de 151 bits}{autoria própria}{fig:3.3}{width=\textwidth}
 

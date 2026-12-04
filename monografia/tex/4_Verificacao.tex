@@ -83,120 +83,43 @@ O mecanismo de consistência recebe tratamento próprio porque é o único ponto
 \hline
 \endlastfoot
 Integração, código automodificável & sub-rotina reescrita por armazenamento após a primeira chamada, seguida da instrução de sincronização e de nova chamada & a segunda chamada devolve o valor novo, com latência zero e com latência quatro \\
-Latência de memória & dois armazenamentos com alocação, sincronização, busca pela cache de instruções & a cache de instruções lê os valores gravados pela cache de dados; a palavra não escrita permanece zero \\
-Tráfego aleatório & sequência de leituras e escritas, depois sincronização & todo o conteúdo escrito está na memória e é visível à cache de instruções \\
-Contadores & armazenamento, sincronização, leitura dos contadores & os despejos de drenagem são contados separadamente dos despejos por falta \\
-Máquina de estados & uma linha suja entre linhas limpas & apenas a linha suja gera tráfego; ela permanece residente, mas limpa \\
-Varredura & drenagem após o trace, nas treze configurações & a drenagem grava exatamente as linhas sujas, e nenhum dado se perde \\
+Latência de memória e tráfego aleatório & armazenamentos com alocação ou sequência aleatória de leituras e escritas, seguidos de sincronização e de busca pela cache de instruções & tudo o que foi escrito está na memória e é visível à cache de instruções; a palavra não escrita permanece zero \\
+Contadores, máquina de estados e varredura & linha suja entre linhas limpas; drenagem após o trace nas treze configurações & a drenagem grava exatamente as linhas sujas, sem perder dado, e seus despejos são contados à parte dos despejos por falta \\
 Canal de erro & memória recusa o despejo da drenagem & a operação aborta sem travar e assinala a falha; nova drenagem sem erro conclui e limpa o sinal \\
 \end{longtable}
 }
 
-Um ponto a se levantar é que, no caso de código automodificável, a sub-rotina é chamada, devolve um valor, é reescrita por um armazenamento, que deixa a linha suja na cache de dados, a instrução de sincronização é executada e a sub-rotina é chamada de novo. Se a drenagem não ocorresse, a memória ainda conteria a versão antiga e, caso a invalidação não ocorresse, a cache de instruções ainda conteria a versão antiga. Como o teste exige o valor novo nas duas latências, ele falharia em qualquer das duas omissões, e é essa conjunção que verifica a obrigação da seção~\ref{sec:3.9} como um todo, e não cada operação isoladamente.
+O teste de código automodificável é o que sustenta a obrigação da seção~\ref{sec:3.9} como um todo. A sub-rotina é chamada, reescrita por um armazenamento que deixa a linha suja na cache de dados, e chamada de novo após a instrução de sincronização. Se a drenagem não ocorresse, a memória ainda conteria a versão antiga; se a invalidação não ocorresse, a cache de instruções ainda a conteria. Como o teste exige o valor novo nas duas latências, ele falharia em qualquer das duas omissões. Uma lacuna é que a sinalização de falha da sincronização é verificada apenas na cache isolada, e não no coordenador nem no pipeline, pois a saída de falha do coordenador apenas repassa o sinal da cache de dados, sem lógica própria a verificar.
 
-Todavia, uma lacuna observada é a sinalização de falha da sincronização, a qual é verificada apenas na cache isolada, não no coordenador nem no pipeline, o que decorre de a saída de falha do coordenador apenas repassar o sinal da cache de dados, sem lógica própria a verificar. O custo em ciclos da instrução foi objeto de instrumentação própria e é apresentado nas seções~\ref{sec:4.3.1} a~\ref{sec:4.3.3}.
+\subsection{Custo da instrução de sincronização}\label{sec:4.3.1}
 
-\subsection{Custo na cache isolada}\label{sec:4.3.1}
-
-A medição na cache isolada liga o coordenador a uma memória de latência configurável e executa três passos. Primeiro, sujam-se N linhas por meio de armazenamentos em endereços de linhas distintas, de modo que cada um deixe uma linha suja sem provocar despejo. Em seguida, ergue-se o pedido de sincronização e contam-se os ciclos de relógio até o sinal de conclusão. Por fim, confere-se o resultado tanto pela expressão de custo quanto pelo contador de despejos de drenagem, que deve registrar exatamente as N linhas. Como a contagem é feita em ciclos de relógio sobre um modelo determinístico, a medida não tem ruído, e o resultado é uma verificação da máquina de estados.
-
-A \refTab{tab:4.4} apresenta os resultados na configuração de 1 KiB, com dezesseis conjuntos, e a \refTab{tab:4.5} os da configuração de base, com cento e vinte e oito conjuntos. Todas as medições desta seção foram feitas no modo de arranjo com leitura combinacional, sem blocos de memória dedicados, e os números não valem para a configuração sintetizada, em que o custo por conjunto e por linha suja é maior, conforme a seção~\ref{sec:3.9}.
+O custo foi medido em ciclos de relógio sobre um modelo determinístico, de modo que a medida não tem ruído e funciona como verificação da máquina de estados. Na cache isolada, sujam-se N linhas distintas, ergue-se o pedido de sincronização e contam-se os ciclos até a conclusão. No pipeline, um programa lê o contador de ciclos antes e depois da instrução, e um programa idêntico com uma instrução vazia calibra e subtrai o custo das próprias leituras. As medições usam o arranjo com leitura combinacional, sem blocos de memória dedicados, e por isso não valem para a configuração sintetizada, em que o custo por conjunto e por linha suja é maior (seção~\ref{sec:3.9}). A \refTab{tab:4.4} apresenta os resultados na configuração de 1 KiB, para quatro latências de memória (L).
 
 {\small
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2100}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2100}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2300}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1700}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1800}}@{}}
-\caption[Custo da sincronização na cache isolada de 1 KiB, em ciclos, por latência da memória e número de linhas sujas]{Custo da sincronização na cache isolada de 1 KiB, em ciclos, por latência da memória e número de linhas sujas (Fonte: autoria própria, a partir da execução de 23 de novembro de 2026)}\label{tab:4.4}\\
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1400}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2400}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2400}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2100}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1700}}@{}}
+\caption[Custo da sincronização em ciclos, na cache isolada de 1 KiB e no pipeline, por latência da memória]{Custo da sincronização em ciclos, na cache isolada de 1 KiB e no pipeline, por latência da memória (Fonte: autoria própria, a partir da execução de 23 de novembro de 2026)}\label{tab:4.4}\\
 \hline
-\textbf{Linhas sujas} & \textbf{L = 0} & \textbf{L = 1} & \textbf{L = 3} & \textbf{L = 6} \\
+\textbf{L} & \textbf{Cache, 0 linhas sujas} & \textbf{Cache, 64 linhas sujas} & \textbf{Pipeline, 64 linhas sujas} & \textbf{Diferença} \\
 \hline
 \endfirsthead
 \hline
-\textbf{Linhas sujas} & \textbf{L = 0} & \textbf{L = 1} & \textbf{L = 3} & \textbf{L = 6} \\
+\textbf{L} & \textbf{Cache, 0 linhas sujas} & \textbf{Cache, 64 linhas sujas} & \textbf{Pipeline, 64 linhas sujas} & \textbf{Diferença} \\
 \hline
 \endhead
 \hline
 \endlastfoot
-0 & 20 & 20 & 20 & 20 \\
-1 & 22 & 23 & 25 & 28 \\
-2 & 24 & 26 & 30 & 36 \\
-64 & 148 & 212 & 340 & 532 \\
+0 & 20 & 148 & 154 & 6 \\
+1 & 20 & 212 & 219 & 7 \\
+3 & 20 & 340 & 349 & 9 \\
+6 & 20 & 532 & 544 & 12 \\
 \end{longtable}
 }
 
-A \refFig{fig:4.1} representa os dados da \refTab{tab:4.4} e mostra que as quatro curvas partem do mesmo patamar quando não há linha suja, separando-se à medida que o número de linhas a gravar cresce.
+Nas vinte combinações de latência e de número de linhas sujas ensaiadas na cache isolada, o valor medido coincidiu exatamente com a expressão ciclos = numSets + 4 + $\Sigma$ (L + 2), em que cada linha suja responde por um ciclo de varredura e por L + 1 ciclos de gravação, e os quatro ciclos fixos correspondem ao \textit{handshake} entre a máquina de estados do coordenador e a da cache. Circuito e cálculo são, portanto, descrições independentes que convergem, e a expressão da seção~\ref{sec:4.8} fica verificada. Na configuração de base, com 128 conjuntos, o custo mínimo é de 132 ciclos, e o pior caso construído, com as 512 linhas sujas e latência três, é de 2.692 ciclos.
 
-\figuraFonte[!ht]{figura_4_1}{Custo da instrução de sincronização em ciclos, por latência da memória e número de linhas sujas}{autoria própria, a partir da execução de 23 de novembro de 2026}{fig:4.1}{width=\textwidth}
+No pipeline, a diferença para a cache isolada é constante em L + 6 ciclos e não depende do número de linhas sujas, de modo que o custo marginal por linha suja continua sendo L + 2. Uma interpretação consistente com todas as medições, apoiada na \refTab{tab:3.10}, é que, depois da invalidação, a primeira busca sobre cada bloco é uma falta compulsória de L + 4 ciclos, e que dois ciclos de encerramento das duas máquinas completam o termo.
 
-{\small
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 4\tabcolsep) * \real{0.4689}}>{\raggedright\arraybackslash}p{(\textwidth - 4\tabcolsep) * \real{0.2913}}>{\raggedright\arraybackslash}p{(\textwidth - 4\tabcolsep) * \real{0.2398}}@{}}
-\caption[Custo da sincronização na configuração de base, com 128 conjuntos e latência três, medido e previsto]{Custo da sincronização na configuração de base, com 128 conjuntos e latência três, medido e previsto (Fonte: autoria própria, a partir da execução de 23 de novembro de 2026)}\label{tab:4.5}\\
-\hline
-\textbf{Linhas sujas} & \textbf{Medido} & \textbf{Previsto} \\
-\hline
-\endfirsthead
-\hline
-\textbf{Linhas sujas} & \textbf{Medido} & \textbf{Previsto} \\
-\hline
-\endhead
-\hline
-\endlastfoot
-0 & 132 & 132 \\
-1 & 137 & 137 \\
-2 & 142 & 142 \\
-512 & 2.692 & 2.692 \\
-\end{longtable}
-}
-
-Em todas as vinte combinações ensaiadas o valor medido coincidiu exatamente com o previsto, sem divergência de um único ciclo. A expressão que os dados confirmam é ciclos = numSets + 4 + $\Sigma$ (L + 2), em que cada linha suja responde por um ciclo de varredura e por L + 1 ciclos de gravação. Como consequência, a expressão da seção~\ref{sec:4.8} fica verificada, isto é, o circuito e o cálculo são descrições independentes que convergem em vinte pontos. Além disso, os dados mostram quatro ciclos a mais, correspondentes ao handshake entre a máquina de estados do coordenador e a da cache. O mínimo, portanto, não é 128 ciclos na configuração de base, e sim 132.
-
-O pior caso construído da configuração de base, com todas as 512 linhas sujas e latência três, custa 2.692 ciclos, dos quais 2.560 correspondem às gravações e 132 à varredura. Com poucas linhas sujas, o custo é dominado pela varredura, em 1 KiB, uma única linha suja acrescenta dois ciclos a um piso de vinte.
-
-\subsection{Custo no pipeline}\label{sec:4.3.2}
-
-A medição no pipeline executa um programa que lê o contador de ciclos, executa a instrução de sincronização e lê o contador novamente. Como a janela medida inclui as próprias instruções de leitura, um segundo programa idêntico, com uma instrução vazia no lugar da sincronização, calibra esse custo e é subtraído.
-
-A \refTab{tab:4.6} apresenta os resultados, com o custo no pipeline, o custo correspondente na cache isolada e a diferença entre os dois. Como na seção anterior, as medições foram feitas no modo de arranjo sem blocos de memória dedicados, e os valores não se transferem à configuração sintetizada. A medição grava os resultados em dois arquivos do repositório, um para a cache isolada e outro para o pipeline, de modo que os números das Tabelas 4.4, 4.5 e 4.6 são reprodutíveis.
-
-{\small
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2100}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2100}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.2300}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1700}}>{\raggedright\arraybackslash}p{(\textwidth - 8\tabcolsep) * \real{0.1800}}@{}}
-\caption[Custo da sincronização no pipeline, em ciclos, por latência e número de linhas sujas]{Custo da sincronização no pipeline, em ciclos, por latência e número de linhas sujas (Fonte: autoria própria, a partir da execução de 23 de novembro de 2026)}\label{tab:4.6}\\
-\hline
-\textbf{Latência} & \textbf{Linhas sujas} & \textbf{Custo no pipeline} & \textbf{Custo na cache} & \textbf{Overhead} \\
-\hline
-\endfirsthead
-\hline
-\textbf{Latência} & \textbf{Linhas sujas} & \textbf{Custo no pipeline} & \textbf{Custo na cache} & \textbf{Overhead} \\
-\hline
-\endhead
-\hline
-\endlastfoot
-0 & 0 & 26 & 20 & 6 \\
-0 & 1 & 28 & 22 & 6 \\
-0 & 2 & 30 & 24 & 6 \\
-0 & 64 & 154 & 148 & 6 \\
-1 & 0 & 27 & 20 & 7 \\
-1 & 1 & 30 & 23 & 7 \\
-1 & 2 & 33 & 26 & 7 \\
-1 & 64 & 219 & 212 & 7 \\
-3 & 0 & 29 & 20 & 9 \\
-3 & 1 & 34 & 25 & 9 \\
-3 & 2 & 39 & 30 & 9 \\
-3 & 64 & 349 & 340 & 9 \\
-6 & 0 & 32 & 20 & 12 \\
-6 & 1 & 40 & 28 & 12 \\
-6 & 2 & 48 & 36 & 12 \\
-6 & 64 & 544 & 532 & 12 \\
-\end{longtable}
-}
-
-A diferença entre o custo no pipeline e o custo na cache isolada é constante em L + 6 ciclos e não depende do número de linhas sujas. Essa constância admite uma interpretação que se apoia na \refTab{tab:3.10}. Depois da invalidação, a cache de instruções está integralmente vazia, e a primeira busca que incide sobre cada bloco é uma falta compulsória, cujo custo é L + 4 ciclos. Somados dois ciclos de encerramento das duas máquinas, chega-se a L + 6. Portanto, o overhead do pipeline equivale ao custo de uma falta limpa mais dois ciclos. Trata-se de interpretação consistente com todas as medições.
-
-O custo marginal por linha suja, isolado pela diferença entre execuções, é de L + 2, isto é, o mesmo valor obtido na cache isolada. A convergência entre os dois níveis de medição reforça a interpretação de que o custo do pipeline é a soma do custo da drenagem com um termo fixo de retomada.
-
-\subsection{Consequências para a geometria}\label{sec:4.3.3}
-
-Um resultado da medição não se refere à sincronização em si, mas à parametrização. A varredura percorre todos os conjuntos, e não apenas os que contêm linhas sujas. Em consequência, uma cache maior paga mais por sincronização mesmo quando não há nada a gravar, a saber, vinte ciclos na configuração de 1 KiB contra 132 na de 8 KiB, com zero linhas sujas, o que corresponde a um acréscimo de 112 ciclos.
-
-Diante do pior caso de 2.692 ciclos, 112 ciclos adicionais representam cerca de 4\% do total. Diante do caso em que a cache está limpa e a sincronização apenas varre, representam mais de seis vezes o custo. Como a instrução é rara e concentrada em carregamento de código e em código automodificável, o impacto agregado é pequeno, mas o resultado estabelece que a geometria adotada, cujo compromisso a seção~\ref{sec:4.6} discute, tem um custo próprio na operação de consistência, e esse custo cresce com a capacidade.
+Por fim, a varredura percorre todos os conjuntos, e não apenas os que têm linhas sujas, de modo que uma cache maior paga mais por sincronização mesmo sem nada a gravar: vinte ciclos em 1 KiB contra 132 em 8 KiB, ou 112 ciclos a mais, cerca de 4\% do pior caso. Como a instrução é rara e concentrada em carregamento de código e em código automodificável, o impacto agregado é pequeno, mas a geometria tem um custo próprio na operação de consistência, e esse custo cresce com a capacidade. As medições são gravadas em arquivos do repositório e, por isso, reprodutíveis.
 
 \section{Metodologia de medição}\label{sec:4.4}
 
@@ -291,7 +214,7 @@ O primeiro resultado a destacar é que o eixo de capacidade não satura na confi
 
 O eixo de associatividade tem outro formato. Passar de uma para duas vias eleva a taxa em 3,5 pontos, ao reduzir as faltas por conflito, mas as passagens seguintes rendem pouco: de duas para quatro vias há uma queda de 0,1 ponto, isto é, seis acertos a menos em dez mil acessos, e de quatro para oito vias um ganho de 0,4 ponto, ou trinta e cinco acertos. Sob este trace, portanto, duas vias já eliminam praticamente todo o conflito, e a quarta via não se justifica por acerto. A escolha de quatro vias, fixada na seção~\ref{sec:3.2} pela referência do CVA6 e pela curva de custo do BRISC-V, permanece sustentada por essas fontes, e não pela varredura, que também não a contraria.
 
-Esses resultados têm uma consequência para o \refCap{3_Implementacao}. A justificativa da geometria na seção~\ref{sec:3.2} se apoiava em dados de síntese de terceiros, que indicavam o custo em área de cada parâmetro, mas não no comportamento do subsistema sob carga. A varredura fornece o complemento que faltava, e o que ela mostra é que 8 KiB é uma escolha de compromisso, e não um ótimo: sob este trace, a configuração de base deixa 9,0 pontos de acerto na capacidade seguinte. O custo desse ganho não foi medido neste trabalho. Os dados do BRISC-V indicam que a lógica e a frequência pouco variam de 1 a 16 KiB, mas essa constância não foi verificada para este projeto, em que os bits de validade e de sujeira e o estado da política de reposição são registradores e crescem com o número de conjuntos, conforme as seções~\ref{sec:3.3} e~\ref{sec:4.8}. Há ainda o custo na sincronização: dobrar a capacidade dobra o número de conjuntos e, pela expressão verificada na seção~\ref{sec:4.3.2}, eleva de 132 para 260 ciclos o custo mínimo da instrução no arranjo medido naquela seção.
+Esses resultados têm uma consequência para o \refCap{3_Implementacao}. A justificativa da geometria na seção~\ref{sec:3.2} se apoiava em dados de síntese de terceiros, que indicavam o custo em área de cada parâmetro, mas não no comportamento do subsistema sob carga. A varredura fornece o complemento que faltava, e o que ela mostra é que 8 KiB é uma escolha de compromisso, e não um ótimo: sob este trace, a configuração de base deixa 9,0 pontos de acerto na capacidade seguinte. O custo desse ganho não foi medido neste trabalho. Os dados do BRISC-V indicam que a lógica e a frequência pouco variam de 1 a 16 KiB, mas essa constância não foi verificada para este projeto, em que os bits de validade e de sujeira e o estado da política de reposição são registradores e crescem com o número de conjuntos, conforme as seções~\ref{sec:3.3} e~\ref{sec:4.8}. Há ainda o custo na sincronização: dobrar a capacidade dobra o número de conjuntos e, pela expressão verificada na seção~\ref{sec:4.3.1}, eleva de 132 para 260 ciclos o custo mínimo da instrução no arranjo medido naquela seção.
 
 Há um segundo efeito, mais informativo que a taxa de acerto. O número de despejos cai de 2.043 para 778 entre 1 e 8 KiB, e para 131 em 16 KiB. Na configuração de base, 56\% das faltas despejam uma linha suja, contra 27\% em 16 KiB. Traduzido em tráfego, o total entre preenchimentos e despejos vai de 34.672 bytes em 8 KiB para 9.936 em 16 KiB, isto é, cai 3,5 vezes. O tráfego de despejo é justamente o que a política de escrita de volta torna caro, conforme a seção~\ref{sec:2.5.3}, e é ele que a cache de base ainda produz em quantidade apreciável sob esta carga.
 
@@ -313,7 +236,7 @@ A segunda é o objeto medido. Cada configuração da varredura é uma cache de d
 
 A terceira é o tamanho da amostra e o protocolo de medida. Dez mil acessos medidos, depois de cinco mil de aquecimento, são suficientes para curvas com diferenças de vários pontos percentuais, como as dos eixos de capacidade, de linha e de política, e menos conclusivos onde a diferença é de poucos acertos, como o trecho de duas a oito vias do eixo de associatividade, com diferenças de seis a trinta e cinco acertos. O aquecimento não elimina todas as faltas compulsórias: a janela ainda contém 382, que a região de quinze por cento distribuída pela área total continua produzindo, e por isso a taxa de 95,1\% em 16 KiB deve ser lida contra o teto de 96,2\%. Os acessos, por virem em rajadas, são correlacionados, e os números vêm de uma única execução do trace, com uma única semente, de modo que não se estimou a variância entre execuções.
 
-A quarta é o escopo das medições. Não há comparação entre execução com e sem cache para um mesmo programa, porque o pipeline não dispõe de configuração de contorno das caches, de modo que este capítulo não reporta ganho de desempenho em ciclos, e sim o custo de cada evento da cache e o efeito da geometria sobre a taxa de acerto. Por sua vez, a síntese lógica foi realizada e é apresentada na seção~\ref{sec:4.8}, mas o projeto não foi executado na placa, de modo que os números de área e de frequência máxima descrevem o que a ferramenta reporta, e não o que se observaria em operação. Registra-se ainda uma diferença de modo entre as duas partes deste capítulo: as medições de ciclo das seções~\ref{sec:4.3.1} a~\ref{sec:4.3.3} usam o arranjo sem blocos de memória dedicados, enquanto a síntese usa o arranjo com eles; a lógica de acerto e de falta é a mesma, mas o custo em ciclos difere, em um ciclo por falta e em dois ciclos por conjunto na drenagem. A quinta é a medição da instrução de sincronização: o custo foi medido, mas sob três restrições que delimitam o alcance dos números das seções~\ref{sec:4.3.1} a~\ref{sec:4.3.3}: a memória do modelo tem latência fixa, sem contenção e sem o comportamento de uma memória dinâmica real, de modo que os valores são em ciclos de relógio e não em tempo; o caso com a cache integralmente suja é um pior caso construído, e não um padrão de uso; e o custo no pipeline foi medido para um programa específico, com variações de alinhamento da instrução seguinte deslocando o termo fixo em poucos ciclos.
+A quarta é o escopo das medições. Não há comparação entre execução com e sem cache para um mesmo programa, porque o pipeline não dispõe de configuração de contorno das caches, de modo que este capítulo não reporta ganho de desempenho em ciclos, e sim o custo de cada evento da cache e o efeito da geometria sobre a taxa de acerto. Por sua vez, a síntese lógica foi realizada e é apresentada na seção~\ref{sec:4.8}, mas o projeto não foi executado na placa, de modo que os números de área e de frequência máxima descrevem o que a ferramenta reporta, e não o que se observaria em operação. Registra-se ainda uma diferença de modo entre as duas partes deste capítulo: as medições de ciclo das seção~\ref{sec:4.3.1} usam o arranjo sem blocos de memória dedicados, enquanto a síntese usa o arranjo com eles; a lógica de acerto e de falta é a mesma, mas o custo em ciclos difere, em um ciclo por falta e em dois ciclos por conjunto na drenagem. A quinta é a medição da instrução de sincronização: o custo foi medido, mas sob três restrições que delimitam o alcance dos números das seções~\ref{sec:4.3.1} a~\ref{sec:4.3.3}: a memória do modelo tem latência fixa, sem contenção e sem o comportamento de uma memória dinâmica real, de modo que os valores são em ciclos de relógio e não em tempo; o caso com a cache integralmente suja é um pior caso construído, e não um padrão de uso; e o custo no pipeline foi medido para um programa específico, com variações de alinhamento da instrução seguinte deslocando o termo fixo em poucos ciclos.
 
 \section{Síntese em FPGA}\label{sec:4.8}
 
