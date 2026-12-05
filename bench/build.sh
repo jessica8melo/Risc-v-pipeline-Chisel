@@ -11,7 +11,7 @@ mkdir -p "$OUT" build
 CC=riscv64-unknown-elf-gcc
 CFLAGS="-march=rv32im_zicsr -mabi=ilp32 -O2 -ffreestanding -fno-builtin -fno-pic -mno-relax \
  -fno-stack-protector -fno-tree-loop-distribute-patterns -nostdlib -nostartfiles -static -Wall -Wextra"
-for src in matmul quicksort crc32 listwalk fir; do
+for src in matmul quicksort crc32 listwalk fir matmul32 quicksort2048; do
   $CC $CFLAGS -Wl,-T,link.ld -Wl,-Map,build/$src.map -o build/$src.elf crt0.S $src.c
   riscv64-unknown-elf-objdump -d build/$src.elf > build/$src.dis
   if grep -qE '\s(div|divu|rem|remu|ecall|ebreak|fence|fence\.i|mulh|mulhu|mulhsu)\s' build/$src.dis; then

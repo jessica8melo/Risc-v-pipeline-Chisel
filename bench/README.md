@@ -5,6 +5,6 @@ Programas C compilados para RV32IM (sem DIV/REM, MULH*, ECALL, FENCE) e executad
 checksum e comparado com o do mesmo C executado no host.
 
     ./bench/build.sh      # requer riscv64-unknown-elf-gcc; regenera src/test/resources/bench/*.hex e *.expected
-    sbt "testOnly riscv.cache.CacheBenchTest"                     # perfil ci: listwalk e fir, geometria padrao
-    SWEEP_PROFILE=tese sbt "testOnly riscv.cache.CacheBenchTest"  # 5 programas x 13 geometrias -> target/cache-bench-tese.csv
+    sbt "testOnly riscv.cache.CacheBench*"                     # perfil ci: listwalk e fir, geometria padrao
+    SWEEP_PROFILE=tese sbt "testOnly riscv.cache.CacheBench*"  # 5 programas (em paralelo) x 13 geometrias -> target/cache-bench-tese-<programa>.csv
     python3 scripts/plot_bench.py

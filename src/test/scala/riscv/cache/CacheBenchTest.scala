@@ -24,10 +24,13 @@ import scala.io.Source
   * Perfil por SWEEP_PROFILE: `ci` (padrao) roda 2 programas na geometria padrao;
   * `tese` roda os 5 programas variando capacidade, associatividade e linha;
   * `tese2k` roda os 5 programas com 2 KiB variando associatividade e politica.
+  * `grande` roda so os programas grandes (matmul32, 12 KiB; quicksort2048, 8 KiB)
+  * com 4, 8 e 16 KiB; os demais perfis nao os executam.
   * Cada perfil grava target/cache-bench-<perfil>-<programa>.csv.
   */
 object CacheBench {
   val Programs = Seq("matmul", "quicksort", "crc32", "listwalk", "fir")
+  val Big = Set("matmul32", "quicksort2048")
   val MemoryWords = 8192 // 32 KiB, como em bench/link.ld
   val MarkMid = BigInt(0xcafe1000L)
   val MarkEnd = BigInt(0xcafe2000L)
@@ -138,10 +141,16 @@ abstract class CacheBenchBase(only: String) extends AnyFlatSpec with ChiselScala
 
   it should "executar os programas corretamente e medir as caches" in {
     val tese = Profile != "ci"
-    val programs = if (tese || Seq("listwalk", "fir").contains(only)) Seq(only) else Seq.empty[String]
+    val grande = Profile == "grande"
+    val programs =
+      if (Big.contains(only)) { if (grande) Seq(only) else Seq.empty[String] }
+      else if (grande) Seq.empty[String]
+      else if (tese || Seq("listwalk", "fir").contains(only)) Seq(only)
+      else Seq.empty[String]
     val base = CacheConfig.default
     val configs: Seq[CacheConfig] =
       if (!tese) Seq(base)
+      else if (grande) Seq(4096, 8192, 16384).map(c => base.copy(capacityBytes = c))
       else if (Profile == "tese2k") {
         // Capacidade abaixo do conjunto de trabalho dos programas: aqui ha conflito e
         // substituicao, entao associatividade e politica passam a fazer diferenca.
@@ -187,3 +196,5 @@ class CacheBenchQuicksortTest extends CacheBenchBase("quicksort")
 class CacheBenchCrc32Test extends CacheBenchBase("crc32")
 class CacheBenchListwalkTest extends CacheBenchBase("listwalk")
 class CacheBenchFirTest extends CacheBenchBase("fir")
+class CacheBenchMatmul32Test extends CacheBenchBase("matmul32")
+class CacheBenchQuicksort2048Test extends CacheBenchBase("quicksort2048")
