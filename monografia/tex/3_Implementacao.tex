@@ -108,11 +108,7 @@ A decomposição do endereço, cujos campos e respectivas funções foram defini
 
 A \refFig{fig:3.2} representa essa decomposição de forma proporcional, com os três campos dispostos da esquerda para a direita e o deslocamento desdobrado em palavra e byte logo abaixo. A escala adotada deixa visível que a tag responde por cerca de dois terços da largura do endereço (21 dos 32 bits), o que explica por que ela concentra quase toda a sobrecarga que será discutida adiante, nesta mesma seção.
 
-\figuraFonte[!ht]{figura_3_2}{Decomposição do endereço de 32 bits nos campos de tag, índice e deslocamento, com detalhe do deslocamento em palavra e byte}{autoria própria}{fig:3.2}{width=\textwidth}
-
-Nesse cenário, uma propriedade que a especificação impõe e que simplifica a interface com a memória é que o endereço enviado à memória principal é sempre alinhado ao início da linha, isto é, formado pela concatenação da tag e do índice com quatro zeros no campo de deslocamento. Assim, como a transferência é sempre de uma linha inteira, a memória não precisa conhecer o deslocamento, o que permite que uma única operação atenda a quatro palavras.
-
-Em relação à estrutura da linha, cada via de cada conjunto armazena quatro campos, e a distinção entre eles vai além da lógica, estendendo-se à tecnologia de armazenamento, o que tem consequência em área discutida na seção~\ref{sec:2.5.1}. Assim, a linha da cache de dados ocupa 151 bits, e a da cache de instruções dispensa o bit de sujeira, ocupando 150 bits. Para as 512 linhas da cache de dados, o total é de 77.312 bits, dos quais 65.536 correspondem a dados úteis, 10.752 às tags e 1.024 aos dois bits de controle.
+\figuraFonte[H]{figura_3_2}{Decomposição do endereço de 32 bits nos campos de tag, índice e deslocamento, com detalhe do deslocamento em palavra e byte}{autoria própria}{fig:3.2}{width=\textwidth}
 
 {\small
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 6\tabcolsep) * \real{0.1258}}>{\raggedright\arraybackslash}p{(\textwidth - 6\tabcolsep) * \real{0.1275}}>{\raggedright\arraybackslash}p{(\textwidth - 6\tabcolsep) * \real{0.2919}}>{\raggedright\arraybackslash}p{(\textwidth - 6\tabcolsep) * \real{0.4547}}@{}}
@@ -134,9 +130,13 @@ dado & 128 bits & memória síncrona (SyncReadMem), leitura um ciclo após o ín
 \end{longtable}
 }
 
+Nesse cenário, uma propriedade que a especificação impõe e que simplifica a interface com a memória é que o endereço enviado à memória principal é sempre alinhado ao início da linha, isto é, formado pela concatenação da tag e do índice com quatro zeros no campo de deslocamento. Assim, como a transferência é sempre de uma linha inteira, a memória não precisa conhecer o deslocamento, o que permite que uma única operação atenda a quatro palavras.
+
+Em relação à estrutura da linha, cada via de cada conjunto armazena quatro campos, e a distinção entre eles vai além da lógica, estendendo-se à tecnologia de armazenamento, o que tem consequência em área discutida na seção~\ref{sec:2.5.1}. Assim, a linha da cache de dados ocupa 151 bits, e a da cache de instruções dispensa o bit de sujeira, ocupando 150 bits. Para as 512 linhas da cache de dados, o total é de 77.312 bits, dos quais 65.536 correspondem a dados úteis, 10.752 às tags e 1.024 aos dois bits de controle.
+
 A \refFig{fig:3.3} dispõe esses quatro campos na ordem em que ocupam a linha. Os dois bits de controle ficam à esquerda, o bloco de dados à direita, e a leitura do desenho evidencia a assimetria entre bits de controle e dados: validade e sujeira respondem por dois dos 151 bits, enquanto os dados respondem por 128. O desenho está deliberadamente fora de escala, porque em escala os dois bits de controle ocupariam menos de um pixel.
 
-\figuraFonte[!ht]{figura_3_3}{Estrutura da linha de cache: bits de validade e sujeira, tag e bloco de dados, com o total de 151 bits}{autoria própria}{fig:3.3}{width=\textwidth}
+\figuraFonte[H]{figura_3_3}{Estrutura da linha de cache: bits de validade e sujeira, tag e bloco de dados, com o total de 151 bits}{autoria própria}{fig:3.3}{width=\textwidth}
 
 No que diz respeito à implementação, a linha lida de uma via é descrita como um Bundle, classe do Chisel que reúne campos de tipos distintos sob nomes, e o conjunto inteiro é devolvido como um Vec desses Bundles, haja vista que o Vec representa uma coleção indexável de elementos de um mesmo tipo~\cite{schoeberl2025chisel}. Contudo, a escrita usa um Bundle distinto, porque a porta de escrita tem semântica mais rica do que a de leitura. Assim, a máscara por palavra permite que um preenchimento grave as quatro palavras enquanto um acerto de armazenamento grave apenas a palavra alvo. Já o sinal de metadados permite atualizar tag, validade e sujeira sem tocar no dado.
 
@@ -148,7 +148,7 @@ Outrossim, validade e sujeira residem em registradores em ambos os modos, porque
 
 Por fim, a \refFig{fig:3.4} reúne em um só diagrama o percurso completo de um acesso: a decomposição do endereço, a comparação de tag nas quatro vias em paralelo, o arranjo que entrega tag e dado, a política de reposição que devolve a vítima e o controlador que governa os estados. A posição central do arranjo separa o caminho combinacional da leitura do caminho de controle, e é essa separação que os parágrafos anteriores descrevem em termos de construto de armazenamento.
 
-\figuraFonte[!ht]{figura_3_4}{Organização interna da cache: decomposição do endereço, comparação de tag, arranjo de armazenamento, política de reposição e controlador}{autoria própria}{fig:3.4}{width=\textwidth}
+\figuraFonte[H]{figura_3_4}{Organização interna da cache: decomposição do endereço, comparação de tag, arranjo de armazenamento, política de reposição e controlador}{autoria própria}{fig:3.4}{width=\textwidth}
 
 \section{A escolha da vítima e as três políticas}\label{sec:3.4}
 
@@ -262,7 +262,7 @@ O controlador de cada cache é bloqueante e tem oito estados, e o reset conduz a
 
 A \refFig{fig:3.5} representa esses oito estados do controlador, em que, sob cada nome consta o identificador usado no código, e cada transição está rotulada pela condição que a dispara. O retorno da escrita de drenagem à varredura é o que garante que um conjunto com mais de uma via suja seja drenado por completo.
 
-\figuraFonte[!ht]{figura_3_5}{Máquina de estados do controlador da cache: repouso, comparação, despejo, preenchimento e erro, e os estados de drenagem: varredura, escrita de drenagem e conclusão}{autoria própria}{fig:3.5}{width=\textwidth}
+\figuraFonte[H]{figura_3_5}{Máquina de estados do controlador da cache: repouso, comparação, despejo, preenchimento e erro, e os estados de drenagem: varredura, escrita de drenagem e conclusão}{autoria própria}{fig:3.5}{width=\textwidth}
 
 {\small
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{(\textwidth - 2\tabcolsep) * \real{0.4015}}>{\raggedright\arraybackslash}p{(\textwidth - 2\tabcolsep) * \real{0.5985}}@{}}
@@ -333,7 +333,7 @@ Os valores da \refTab{tab:3.10} correspondem ao modo de arranjo com leitura comb
 
 A \refFig{fig:3.6} converte a \refTab{tab:3.10} em linha do tempo, com latência dois. As três barras mostram que aceitação e comparação custam os mesmos dois ciclos nas três situações, e que todo o acréscimo aparece depois da detecção da falta. O desenho torna visível a propriedade que a tabela enuncia em fórmula, em que a diferença entre a falta limpa e a falta suja é exatamente o despejo, L + 1 ciclos.
 
-\figuraFonte[!ht]{figura_3_6}{Temporização do acerto, da falta com vítima limpa ou inválida e da falta com vítima suja, em ciclos, com latência L = 2}{autoria própria}{fig:3.6}{width=0.85\textwidth}
+\figuraFonte[H]{figura_3_6}{Temporização do acerto, da falta com vítima limpa ou inválida e da falta com vítima suja, em ciclos, com latência L = 2}{autoria própria}{fig:3.6}{width=0.85\textwidth}
 
 Com latência zero, os valores degeneram em acerto em dois ciclos, falta limpa em quatro e falta com despejo em cinco. Duas leituras se extraem da tabela, e ambas sustentam capítulos posteriores. A primeira é que o acerto custa dois ciclos independentemente da geometria, o que mostra que o custo da separação entre aceitação e comparação recai igualmente sobre todos os acessos, e não apenas sobre os que faltam. A segunda é que a diferença entre falta limpa e falta suja é de L + 1 ciclos, e não de um ciclo, porque o despejo e o preenchimento são duas transações completas em série.
 
@@ -345,7 +345,7 @@ A ordem entre os dois estados intermediários é exigência de correção, pois,
 
 A \refFig{fig:3.7} dispõe as três etapas na ordem em que precisam ocorrer e mostra que os pedidos das duas caches permanecem bloqueados do primeiro ao último ciclo da operação. A seta que liga a drenagem à invalidação é o ponto crítico do desenho, de maneira que invertê-la produziria perda silenciosa de dados.
 
-\figuraFonte[!ht]{figura_3_7}{Sequência de operações da instrução FENCE.I: drenagem da cache de dados, invalidação da cache de instruções e conclusão}{autoria própria}{fig:3.7}{width=0.77\textwidth}
+\figuraFonte[H]{figura_3_7}{Sequência de operações da instrução FENCE.I: drenagem da cache de dados, invalidação da cache de instruções e conclusão}{autoria própria}{fig:3.7}{width=0.77\textwidth}
 
 Nessa conjuntura, a drenagem, na cache de dados, percorre os conjuntos e retorna ao mesmo conjunto após cada despejo. Sendo assim, o avanço do índice só ocorre quando a varredura de um conjunto não encontra via suja. Como cada passagem trata uma única via e o conjunto é reavaliado na passagem imediatamente posterior, um conjunto com mais de uma via suja é drenado por completo. Se a memória recusar um despejo durante a drenagem, a operação é abortada e um sinal de erro do FENCE.I indica que restou dado sujo não gravado. Essa indicação é necessária porque, sem ela, a invalidação subsequente apagaria as linhas sujas sem que o conteúdo tivesse chegado à memória, e a perda seria silenciosa.
 
