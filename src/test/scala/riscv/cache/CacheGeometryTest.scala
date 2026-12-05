@@ -283,7 +283,8 @@ class CacheGeometryTest extends AnyFlatSpec with ChiselScalatestTester {
         )
         // Locale.ROOT: sem ele o separador decimal segue a regiao da maquina
         // ("0,5180" em pt-BR) e a virgula quebra o CSV.
-        val rate = "%.4f".formatLocal(java.util.Locale.ROOT, s.hits.toDouble / accesses)
+        val rate =
+          "%.4f".formatLocal(java.util.Locale.ROOT, s.hits.toDouble / accesses)
         out.println(
           s"$axis,${cfg.label},${cfg.capacityBytes},${cfg.ways},${cfg.lineBytes},${cfg.policy},$accesses,${s.hits},${s.misses},${s.writeBacks},$rate,${CacheSweepTrace.Warmup}"
         )
